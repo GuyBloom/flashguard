@@ -102,6 +102,7 @@ const OVERLAY_STYLE = `
   }
   .panel strong { font-size: 15px; }
   .panel p { margin: 0; max-width: 420px; opacity: 0.9; }
+  .panel p.hint { font-size: 12px; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
   button {
     font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.4);
@@ -167,6 +168,7 @@ export class Intervention {
     panel.innerHTML = `
       <strong>Flashing content hidden</strong>
       <p>FlashGuard detected a potentially hazardous flashing pattern and reduced exposure to this video.</p>
+      <p class="hint">"Show anyway" shows this video until you reload the page. "Always allow on this site" turns FlashGuard off for this whole site (undo it from the toolbar popup).</p>
       <div class="actions">
         <button type="button" class="show-anyway">Show anyway</button>
         <button type="button" class="allow-site primary">Always allow on this site</button>

@@ -46,7 +46,9 @@ export function parseSettings(value: unknown): Settings {
     enabled: typeof v.enabled === "boolean" ? v.enabled : DEFAULT_SETTINGS.enabled,
     sensitivity,
     mode,
-    allowedHosts: Array.isArray(v.allowedHosts) ? v.allowedHosts.filter((h) => typeof h === "string") : [],
+    // Empty hostnames are dropped: an about:blank iframe has hostname "", and
+    // an earlier bug could whitelist it ("Protection is off for .").
+    allowedHosts: Array.isArray(v.allowedHosts) ? v.allowedHosts.filter((h) => typeof h === "string" && h.length > 0) : [],
     debugHud: typeof v.debugHud === "boolean" ? v.debugHud : DEFAULT_SETTINGS.debugHud,
   };
 }
@@ -73,7 +75,28 @@ export function isHostAllowed(settings: Settings, hostname: string): boolean {
 
 /** Adds `hostname` to the whitelist, if it isn't already there. "Always allow on this site". SPEC.md §6.1. */
 export async function allowHost(hostname: string): Promise<void> {
+  if (!hostname) return;
   const settings = await getSettings();
   if (isHostAllowed(settings, hostname)) return;
   await setSettings({ ...settings, allowedHosts: [...settings.allowedHosts, hostname] });
+}
+
+/**
+ * The hostname of the top-level page this script is running under. Content
+ * scripts run in every frame (manifest `all_frames`), so inside an embedded
+ * player or an about:blank iframe `location.hostname` is the frame's own host
+ * (or ""). The whitelist is per *site*, i.e. per top-level page, so both
+ * "Always allow on this site" and the allowed-host check use this instead.
+ */
+export function siteHostname(loc: Pick<Location, "hostname" | "ancestorOrigins"> = location): string {
+  const origins = loc.ancestorOrigins;
+  if (origins && origins.length > 0) {
+    try {
+      const top = new URL(origins[origins.length - 1] as string).hostname;
+      if (top) return top;
+    } catch {
+      // opaque origin ("null"): fall through to this frame's own hostname
+    }
+  }
+  return loc.hostname;
 }

@@ -12,6 +12,8 @@ export interface HudStats {
   cols: number;
   rows: number;
   state: VideoState;
+  /** false while sampling is stopped (paused, frozen, off-screen): values shown are the last ones measured. */
+  sampling: boolean;
   lastResult: DetectionResult | null;
   hazardAreaCssPx2: number;
 }
@@ -58,7 +60,7 @@ export class DebugHud {
       `FlashGuard HUD`,
       `fps: ${stats.fps.toFixed(1)}`,
       `grid: ${stats.cols}x${stats.rows}`,
-      `state: ${stats.state}`,
+      `state: ${stats.state}${stats.sampling ? "" : " (sampling paused: last values)"}`,
       `transitions/win: ${stats.lastResult?.transitionsInWindow ?? 0}`,
       `peak area: ${area.toFixed(0)}px² (${pct}% of threshold)`,
       `reason: ${stats.lastResult?.reason ?? "none"}`,

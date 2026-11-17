@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>FlashGuard: video inside an iframe</title></head>
+<body>
+  <!-- Reproduces peer review 3 (Group 28): an empty about:blank frame first,
+       then the flashing video inside an embedded-player iframe. The popup's
+       status must reflect the embedded video, not the first frame to answer. -->
+  <iframe src="about:blank" title="empty frame" width="10" height="10"></iframe>
+  <iframe src="flashing-video.html?hz=5" title="embedded player" width="700" height="500"></iframe>
+</body>
+</html>

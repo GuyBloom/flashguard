@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, parseSettings } from "../../src/shared/settings";
+import { DEFAULT_SETTINGS, parseSettings, siteHostname } from "../../src/shared/settings";
 
 describe("parseSettings", () => {
   it("falls back to defaults for undefined/corrupt data (SPEC.md §7)", () => {
@@ -19,5 +19,29 @@ describe("parseSettings", () => {
   it("passes through valid data unchanged", () => {
     const valid = { version: 1, enabled: false, sensitivity: "high", mode: "freeze", allowedHosts: ["a.test"], debugHud: true };
     expect(parseSettings(valid)).toEqual(valid);
+  });
+
+  it("drops empty hostnames from the whitelist (bug: \"Protection is off for .\")", () => {
+    expect(parseSettings({ allowedHosts: ["", "a.test", ""] }).allowedHosts).toEqual(["a.test"]);
+  });
+});
+
+describe("siteHostname", () => {
+  const origins = (...list: string[]) => Object.assign([...list], { contains: (o: string) => list.includes(o), item: (i: number) => list[i] ?? null }) as unknown as DOMStringList;
+
+  it("uses the frame's own hostname in the top frame", () => {
+    expect(siteHostname({ hostname: "www.youtube.com", ancestorOrigins: origins() })).toBe("www.youtube.com");
+  });
+
+  it("uses the top-level site from inside an embedded player iframe", () => {
+    expect(siteHostname({ hostname: "player.vimeo.com", ancestorOrigins: origins("https://blog.test", "https://news.test") })).toBe("news.test");
+  });
+
+  it("never returns \"\" for an about:blank iframe under a real page", () => {
+    expect(siteHostname({ hostname: "", ancestorOrigins: origins("https://www.youtube.com") })).toBe("www.youtube.com");
+  });
+
+  it("falls back to its own hostname when the top origin is opaque", () => {
+    expect(siteHostname({ hostname: "a.test", ancestorOrigins: origins("null") })).toBe("a.test");
   });
 });

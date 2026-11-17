@@ -10,3 +10,7 @@ test-results/
 playwright-report/
 .DS_Store
 *.log
+
+# Course deliverables (kept out of the repo)
+Group 16 - Testing and Debugging Report.docx
+TESTING_REPORT.md

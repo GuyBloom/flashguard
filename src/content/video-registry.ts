@@ -4,8 +4,8 @@
 import { FlashAnalyzer } from "../detection/analyzer";
 import { MAX_CONCURRENT_ANALYZERS, MIN_ANALYZABLE_CSS_PX, SENSITIVITY_PRESETS } from "../detection/config";
 import type { DetectionResult, FrameSample, Geometry } from "../detection/types";
-import { isHostAllowed, type Settings } from "../shared/settings";
-import { DebugHud } from "./hud";
+import { isHostAllowed, siteHostname, type Settings } from "../shared/settings";
+import { DebugHud, type HudStats } from "./hud";
 import { Intervention, InterventionHysteresis } from "./intervention";
 import { VideoSampler } from "./sampler";
 
@@ -30,6 +30,7 @@ class VideoController {
   readonly analyzer: FlashAnalyzer;
   readonly intervention: Intervention;
   private hud: DebugHud | null = null;
+  private lastHudStats: HudStats | null = null;
   private sampler: VideoSampler | null = null;
   private readonly hysteresis = new InterventionHysteresis();
   private readonly cleanup: Array<() => void> = [];
@@ -158,6 +159,7 @@ class VideoController {
       if (this.state !== "allowed" && this.state !== "unanalyzable" && this.state !== "intervening") this.setState("idle");
     }
     this.syncHud();
+    if (this.hud && this.lastHudStats) this.hud.update({ ...this.lastHudStats, state: this.state, sampling: this.active });
   }
 
   private handleSample(sample: FrameSample, geom: Geometry): void {
@@ -188,9 +190,19 @@ class VideoController {
     this.syncHud();
   }
 
+  /**
+   * The HUD stays up while the video is intervening or unanalyzable even if
+   * sampling has stopped. Freeze mode pauses the video, which stops
+   * sampling; tying the HUD to sampling alone removed it at exactly the
+   * moment it explains *why* the video was frozen.
+   */
   private syncHud(): void {
-    const wantHud = this.settings.debugHud && this.active;
-    if (wantHud && !this.hud) this.hud = new DebugHud(this.video);
+    const wantHud =
+      this.settings.debugHud && (this.active || this.state === "intervening" || this.state === "unanalyzable");
+    if (wantHud && !this.hud) {
+      this.hud = new DebugHud(this.video);
+      if (this.lastHudStats) this.hud.update({ ...this.lastHudStats, state: this.state, sampling: this.active });
+    }
     if (!wantHud && this.hud) {
       this.hud.destroy();
       this.hud = null;
@@ -202,20 +214,24 @@ class VideoController {
     const first = this.frameTimes[0];
     const last = this.frameTimes[this.frameTimes.length - 1];
     const fps = first !== undefined && last !== undefined && last > first ? (1000 * (this.frameTimes.length - 1)) / (last - first) : 0;
-    this.hud.update({
+    this.lastHudStats = {
       fps,
       cols: sample.cols,
       rows: sample.rows,
       state: this.state,
+      sampling: true,
       lastResult: result,
       hazardAreaCssPx2: SENSITIVITY_PRESETS[this.settings.sensitivity].hazardAreaCssPx2,
-    });
+    };
+    this.hud.update(this.lastHudStats);
   }
 
   private setState(state: VideoState): void {
     if (this.state === state) return;
     this.state = state;
     this.onState(state);
+    this.syncHud();
+    if (this.hud && this.lastHudStats) this.hud.update({ ...this.lastHudStats, state, sampling: this.active });
   }
 
   destroy(): void {
@@ -310,6 +326,7 @@ export class VideoRegistry {
         controller.destroy();
         this.intersectionObserver?.unobserve(video);
         this.controllers.delete(video);
+        this.callbacks.onStateChange(video, "idle"); // counts changed: re-report so a stale "!" badge clears
       }
     }
 
@@ -331,7 +348,7 @@ export class VideoRegistry {
 
   /** Caps concurrent analyzers, preferring the largest visible. SPEC.md §5.6. */
   private rebalance(): void {
-    const hostAllowed = isHostAllowed(this.settings, location.hostname);
+    const hostAllowed = isHostAllowed(this.settings, siteHostname());
     const eligible = [...this.controllers.values()].filter((c) => c.eligible(hostAllowed));
     eligible.sort((a, b) => b.displayedAreaCssPx2 - a.displayedAreaCssPx2);
     const activeSet = new Set(eligible.slice(0, MAX_CONCURRENT_ANALYZERS));

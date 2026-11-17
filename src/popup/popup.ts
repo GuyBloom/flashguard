@@ -4,7 +4,7 @@
 
 import type { Sensitivity } from "../detection/types";
 import { icon } from "../shared/icons";
-import type { GetStatusRequest, StatusResponse } from "../shared/messages";
+import type { GetStatusRequest, GetTabStatusRequest, StatusResponse, TabStatusResponse } from "../shared/messages";
 import { isHostAllowed, type InterventionMode, type Settings, getSettings, onSettingsChanged, setSettings } from "../shared/settings";
 
 const MODES: { value: InterventionMode; label: string }[] = [
@@ -18,9 +18,18 @@ async function queryActiveTabStatus(): Promise<StatusResponse | null> {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) return null;
+    // Hostname from the top frame only (frameId 0): without it, whichever
+    // frame answered first won, and an about:blank iframe gave hostname ""
+    // ("Protection is off for ."). Video counts come from the service
+    // worker, which sums every frame's report -- videos often live in iframes.
     const request: GetStatusRequest = { type: "flashguard:get-status" };
-    const response = await chrome.tabs.sendMessage(tab.id, request);
-    return (response as StatusResponse) ?? null;
+    const tabRequest: GetTabStatusRequest = { type: "flashguard:get-tab-status", tabId: tab.id };
+    const [top, tabStatus] = await Promise.all([
+      chrome.tabs.sendMessage(tab.id, request, { frameId: 0 }) as Promise<StatusResponse | undefined>,
+      (chrome.runtime.sendMessage(tabRequest) as Promise<TabStatusResponse | undefined>).catch(() => undefined),
+    ]);
+    if (!top) return null;
+    return { hostname: top.hostname, videosByState: tabStatus?.videosByState ?? top.videosByState };
   } catch {
     return null; // no content script on this page (chrome://, not yet loaded, etc.)
   }
@@ -102,7 +111,7 @@ async function render(): Promise<void> {
   body.appendChild(protectionCard);
 
   // --- current site -------------------------------------------------------
-  if (status) {
+  if (status && status.hostname) {
     const allowed = isHostAllowed(settings, status.hostname);
     const siteCard = document.createElement("section");
     siteCard.className = "site-card";
