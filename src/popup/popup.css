@@ -162,3 +162,32 @@ body {
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
+
+/* One status line for the current page (replaces the site badge + STATUS row). */
+.site-card .status-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.status--alert {
+  background: #f6ecd9;
+  border-color: #c79a4a;
+  color: #6b4508;
+}
+@media (prefers-color-scheme: dark) {
+  .status--alert {
+    background: #33280f;
+    border-color: #7a5a1c;
+    color: #f0c674;
+  }
+}
+.site-card .button + .button {
+  margin-top: 8px;
+}
+.button--secondary {
+  background: transparent;
+}

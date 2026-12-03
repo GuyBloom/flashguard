@@ -105,6 +105,27 @@ async function render(): Promise<void> {
   }
   app.appendChild(whitelistSection);
 
+  // --- videos FlashGuard can't check (SPEC.md §5.7) ---------------------------
+  const uncheckedSection = section("VIDEOS FLASHGUARD CAN'T CHECK");
+  const uncheckedLabel = document.createElement("label");
+  uncheckedLabel.className = "checkbox-row";
+  const uncheckedCheckbox = document.createElement("input");
+  uncheckedCheckbox.type = "checkbox";
+  uncheckedCheckbox.checked = settings.hideUnanalyzable;
+  uncheckedCheckbox.addEventListener("change", () => update({ hideUnanalyzable: uncheckedCheckbox.checked }));
+  const uncheckedText = document.createElement("span");
+  const uncheckedStrong = document.createElement("strong");
+  uncheckedStrong.textContent = "Hide videos FlashGuard can't check";
+  const uncheckedHelp = document.createElement("p");
+  uncheckedHelp.textContent =
+    "Some videos (DRM-protected streaming, some embedded players) block FlashGuard from reading their frames. " +
+    "When this is on, those videos start dimmed and blurred; use Show on the video to reveal one. " +
+    "When off, they play normally with a “Can't check this video” notice.";
+  uncheckedText.append(uncheckedStrong, uncheckedHelp);
+  uncheckedLabel.append(uncheckedCheckbox, uncheckedText);
+  uncheckedSection.appendChild(uncheckedLabel);
+  app.appendChild(uncheckedSection);
+
   // --- advanced: debug HUD ---------------------------------------------------
   const advanced = document.createElement("details");
   advanced.open = settings.debugHud;

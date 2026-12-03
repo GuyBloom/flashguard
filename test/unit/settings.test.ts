@@ -17,8 +17,16 @@ describe("parseSettings", () => {
   });
 
   it("passes through valid data unchanged", () => {
-    const valid = { version: 1, enabled: false, sensitivity: "high", mode: "freeze", allowedHosts: ["a.test"], debugHud: true };
+    const valid = { version: 1, enabled: false, sensitivity: "high", mode: "freeze", allowedHosts: ["a.test"], debugHud: true, hideUnanalyzable: true };
     expect(parseSettings(valid)).toEqual(valid);
+  });
+
+  it("defaults 'Hide videos FlashGuard can't check' to off, and keeps it on older saved settings (SPEC.md §5.7)", () => {
+    expect(DEFAULT_SETTINGS.hideUnanalyzable).toBe(false);
+    // Settings saved before this field existed migrate without losing anything else.
+    const older = { version: 1, enabled: true, sensitivity: "high", mode: "dim", allowedHosts: ["a.test"], debugHud: false };
+    expect(parseSettings(older)).toEqual({ ...older, hideUnanalyzable: false });
+    expect(parseSettings({ hideUnanalyzable: "yes" }).hideUnanalyzable).toBe(false);
   });
 
   it("drops empty hostnames from the whitelist (bug: \"Protection is off for .\")", () => {

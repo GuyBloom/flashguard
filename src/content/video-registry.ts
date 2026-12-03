@@ -105,13 +105,21 @@ class VideoController {
 
   updateSettings(settings: Settings): void {
     const sensitivityChanged = settings.sensitivity !== this.settings.sensitivity;
+    const hideUnanalyzableChanged = settings.hideUnanalyzable !== this.settings.hideUnanalyzable;
     this.settings = settings;
+    if (hideUnanalyzableChanged && this.state === "unanalyzable") this.intervention.setUnanalyzableHidden(settings.hideUnanalyzable);
     this.intervention.setMode(settings.mode);
     if (sensitivityChanged) {
       this.analyzer.setSensitivity(settings.sensitivity);
       this.hysteresis.reset();
     }
     this.syncHud();
+  }
+
+  /** "Show everything on this page": reveal this video if FlashGuard is hiding it. SPEC.md §6.2. */
+  showAll(): void {
+    if (this.state === "intervening") this.intervention.showAnyway(); // -> onShowAnyway -> "allowed"
+    else if (this.state === "unanalyzable") this.intervention.setUnanalyzableHidden(false);
   }
 
   /** Whether this video should be a candidate for analysis, independent of the concurrency cap. */
@@ -186,7 +194,7 @@ class VideoController {
     void reason;
     this.sampler = null;
     this.setState("unanalyzable");
-    this.intervention.showUnanalyzable();
+    this.intervention.showUnanalyzable(this.settings.hideUnanalyzable);
     this.syncHud();
   }
 
@@ -299,6 +307,11 @@ export class VideoRegistry {
     this.settings = settings;
     for (const controller of this.controllers.values()) controller.updateSettings(settings);
     this.rebalance();
+  }
+
+  /** "Show everything on this page" (popup). SPEC.md §6.2. */
+  showAll(): void {
+    for (const controller of this.controllers.values()) controller.showAll();
   }
 
   /** For the popup's status line (SPEC.md §6.2) and the message protocol. */

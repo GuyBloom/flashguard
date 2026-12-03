@@ -4,7 +4,8 @@
 
 import type { Sensitivity } from "../detection/types";
 import { icon } from "../shared/icons";
-import type { GetStatusRequest, GetTabStatusRequest, StatusResponse, TabStatusResponse } from "../shared/messages";
+import type { GetStatusRequest, GetTabStatusRequest, ShowAllRequest, StatusResponse, TabStatusResponse } from "../shared/messages";
+import { pageStatus, type PageStatus } from "./page-status";
 import { isHostAllowed, type InterventionMode, type Settings, getSettings, onSettingsChanged, setSettings } from "../shared/settings";
 
 const MODES: { value: InterventionMode; label: string }[] = [
@@ -35,14 +36,17 @@ async function queryActiveTabStatus(): Promise<StatusResponse | null> {
   }
 }
 
-function statusText(settings: Settings, status: StatusResponse | null): string {
-  if (!settings.enabled) return "Protection is off.";
-  if (!status) return "Status unavailable on this page.";
-  if (isHostAllowed(settings, status.hostname)) return `Protection is off for ${status.hostname}.`;
-  const { intervening, unanalyzable } = status.videosByState;
-  if (intervening > 0) return `${intervening} video${intervening === 1 ? "" : "s"} hidden on this page.`;
-  if (unanalyzable > 0) return `${unanalyzable} video${unanalyzable === 1 ? "" : "s"} can't be checked.`;
-  return "No flashing detected.";
+/** Asks every frame of the active tab to reveal every video FlashGuard is hiding. */
+async function showEverythingOnActiveTab(): Promise<void> {
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (!tab?.id) return;
+    const request: ShowAllRequest = { type: "flashguard:show-all" };
+    await chrome.tabs.sendMessage(tab.id, request); // no frameId: delivered to every frame
+    await new Promise((resolve) => setTimeout(resolve, 150)); // let frames re-report their counts
+  } catch {
+    // no content script on this page
+  }
 }
 
 function toggle(checked: boolean, label: string, onChange: () => void): HTMLButtonElement {
@@ -57,7 +61,7 @@ function toggle(checked: boolean, label: string, onChange: () => void): HTMLButt
   return button;
 }
 
-function statusBadge(type: "active" | "off", text: string): HTMLSpanElement {
+function statusBadge(type: PageStatus["tone"], text: string): HTMLSpanElement {
   const span = document.createElement("span");
   span.className = `status status--${type}`;
   span.textContent = text;
@@ -110,28 +114,42 @@ async function render(): Promise<void> {
   protectionCard.append(protectionHeading, protectionToggle, protectionNote);
   body.appendChild(protectionCard);
 
-  // --- current site -------------------------------------------------------
-  if (status && status.hostname) {
+  // --- current page: one status line, page-level controls ------------------
+  const current = pageStatus(settings, status);
+  const siteCard = document.createElement("section");
+  siteCard.className = "site-card";
+  const siteKicker = document.createElement("span");
+  siteKicker.className = "section-kicker";
+  siteKicker.textContent = "CURRENT WEBSITE";
+  const siteName = document.createElement("strong");
+  siteName.textContent = status?.hostname || "This page";
+  const statusLine = document.createElement("p");
+  statusLine.className = "status-line";
+  statusLine.setAttribute("role", "status");
+  statusLine.append(statusBadge(current.tone, current.label), current.detail);
+  siteCard.append(siteKicker, siteName, statusLine);
+
+  // "Show everything on this page": the page-level control SPEC.md §6.2 asks
+  // for, so there's a way out even when the hidden video is fullscreen and
+  // its own overlay (with "Show anyway") can't render.
+  const hiding =
+    (status?.videosByState.intervening ?? 0) > 0 || (settings.hideUnanalyzable && (status?.videosByState.unanalyzable ?? 0) > 0);
+  if (settings.enabled && status && hiding && !isHostAllowed(settings, status.hostname)) {
+    const showAll = document.createElement("button");
+    showAll.type = "button";
+    showAll.className = "button button--primary full-width";
+    showAll.textContent = "Show everything on this page";
+    showAll.addEventListener("click", () => {
+      void showEverythingOnActiveTab().then(render);
+    });
+    siteCard.appendChild(showAll);
+  }
+
+  if (status?.hostname) {
     const allowed = isHostAllowed(settings, status.hostname);
-    const siteCard = document.createElement("section");
-    siteCard.className = "site-card";
-    const siteHeader = document.createElement("div");
-    siteHeader.className = "row-between";
-    const siteLeft = document.createElement("div");
-    const siteKicker = document.createElement("span");
-    siteKicker.className = "section-kicker";
-    siteKicker.textContent = "CURRENT WEBSITE";
-    const siteName = document.createElement("strong");
-    siteName.textContent = status.hostname;
-    siteLeft.append(siteKicker, siteName);
-    siteHeader.append(siteLeft, statusBadge(allowed ? "off" : settings.enabled ? "active" : "off", allowed ? "Excluded" : settings.enabled ? "Protected" : "Off"));
-    const sitePara = document.createElement("p");
-    sitePara.textContent = allowed
-      ? "Protection is disabled on this website because you added it to your whitelist."
-      : "FlashGuard is active on this website.";
     const siteButton = document.createElement("button");
     siteButton.type = "button";
-    siteButton.className = "button full-width";
+    siteButton.className = "button full-width button--secondary";
     siteButton.textContent = allowed ? "Restore protection" : "Trust this site";
     siteButton.addEventListener("click", () =>
       update({
@@ -140,21 +158,9 @@ async function render(): Promise<void> {
           : [...settings.allowedHosts, status.hostname],
       }),
     );
-    siteCard.append(siteHeader, sitePara, siteButton);
-    body.appendChild(siteCard);
+    siteCard.appendChild(siteButton);
   }
-
-  // --- overall status row --------------------------------------------------
-  const statusRow = document.createElement("div");
-  statusRow.className = "settings-toggle";
-  const statusLeft = document.createElement("span");
-  statusLeft.className = "section-kicker";
-  statusLeft.textContent = "STATUS";
-  const statusRight = document.createElement("strong");
-  statusRight.style.fontSize = "11px";
-  statusRight.textContent = statusText(settings, status);
-  statusRow.append(statusLeft, statusRight);
-  body.appendChild(statusRow);
+  body.appendChild(siteCard);
 
   // --- intervention mode ---------------------------------------------------
   const modeSection = document.createElement("section");

@@ -1,8 +1,6 @@
 // Typed messages between content scripts, the popup, and the service
 // worker. No `tabs`/`webRequest` permission, so the popup asks the content
 // script for the hostname by message instead. SPEC.md §3, §6.2.
-//
-// TODO(build order step 6): flesh out as popup/options/background are built.
 
 import type { VideoState } from "../content/video-registry";
 
@@ -31,7 +29,16 @@ export interface TabStatusResponse {
   videosByState: Record<VideoState, number>;
 }
 
-export type FlashGuardMessage = GetStatusRequest | ReportStatusMessage | GetTabStatusRequest;
+/**
+ * Popup -> every frame of a tab: reveal every video FlashGuard is hiding
+ * ("Show everything on this page", SPEC.md §6.2). Like "Show anyway", it lasts
+ * until the page reloads.
+ */
+export interface ShowAllRequest {
+  type: "flashguard:show-all";
+}
+
+export type FlashGuardMessage = GetStatusRequest | ReportStatusMessage | GetTabStatusRequest | ShowAllRequest;
 
 export function emptyStatusCounts(): Record<VideoState, number> {
   return { idle: 0, analyzing: 0, intervening: 0, unanalyzable: 0, allowed: 0 };

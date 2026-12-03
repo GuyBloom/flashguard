@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FlashGuard: a video it can't check</title>
+  </head>
+  <body style="margin: 0; padding: 24px; background: #1c1f1e; color: #e7e9e7; font: 14px/1.4 system-ui, sans-serif">
+    <!--
+      SPEC.md §5.7. The page is served from http://localhost:8743 but the video
+      comes from http://127.0.0.1:8743 -- a different origin, sent without CORS
+      headers -- so drawing it taints FlashGuard's canvas, exactly like DRM or a
+      cross-origin embedded player. FlashGuard should show "Can't check this
+      video" with a Hide button, and must never imply the video is safe.
+      calm.mp4 is a non-flashing ffmpeg test pattern.
+    -->
+    <h1 style="font-size: 18px; margin: 0 0 12px">A video FlashGuard can't check</h1>
+    <video
+      id="v"
+      src="http://127.0.0.1:8743/calm.mp4"
+      autoplay
+      muted
+      loop
+      playsinline
+      style="width: 640px; height: 480px; display: block; background: #000"
+    ></video>
+  </body>
+</html>

@@ -126,6 +126,8 @@ export class Intervention {
   private overlayHost: HTMLDivElement | null = null;
   private reposition: (() => void) | null = null;
   private engaged = false;
+  private unanalyzableHidden = false;
+  private hideButton: HTMLButtonElement | null = null;
   private allowedForThisVideo = false; // "Show anyway", sticky until page reload. SPEC.md §6.1.
 
   constructor(
@@ -195,36 +197,50 @@ export class Intervention {
   }
 
   /** "Show anyway": bypass intervention for this video until the page reloads. */
-  private showAnyway(): void {
+  showAnyway(): void {
     this.allowedForThisVideo = true;
     this.release();
     this.callbacks.onShowAnyway();
   }
 
-  /** "FlashGuard can't check this video" indicator + manual hide control. SPEC.md §5.7. */
-  showUnanalyzable(): void {
+  /**
+   * "FlashGuard can't check this video" indicator + manual hide control.
+   * SPEC.md §5.7. `hidden` starts the video hidden (the "Hide videos
+   * FlashGuard can't check" setting); the user can still toggle it.
+   */
+  showUnanalyzable(hidden = false): void {
     const parent = pickOverlayParent(this.video);
-    if (!parent) return;
+    if (parent) {
+      const { host, shadow } = buildOverlayHost(this.video, "unanalyzable");
+      const style = document.createElement("style");
+      style.textContent = OVERLAY_STYLE;
+      const badge = document.createElement("div");
+      badge.className = "badge";
+      badge.setAttribute("role", "status");
+      badge.innerHTML = `<span>⚠️ Can't check this video</span><button type="button" class="hide">Hide</button>`;
+      this.hideButton = badge.querySelector<HTMLButtonElement>(".hide");
+      this.hideButton?.addEventListener("click", () => this.setUnanalyzableHidden(!this.unanalyzableHidden));
+      shadow.append(style, badge);
 
-    const { host, shadow } = buildOverlayHost(this.video, "unanalyzable");
-    const style = document.createElement("style");
-    style.textContent = OVERLAY_STYLE;
-    const badge = document.createElement("div");
-    badge.className = "badge";
-    badge.setAttribute("role", "status");
-    badge.innerHTML = `<span>⚠️ Can't check this video</span><button type="button" class="hide">Hide</button>`;
-    let hidden = false;
-    badge.querySelector(".hide")?.addEventListener("click", (event) => {
-      hidden = !hidden;
-      const button = event.currentTarget as HTMLButtonElement;
-      this.video.style.setProperty("filter", hidden ? FILTERS.blur : (this.previousFilter?.value ?? ""), "important");
-      button.textContent = hidden ? "Show" : "Hide";
-    });
-    shadow.append(style, badge);
+      parent.appendChild(host);
+      this.overlayHost = host;
+      this.trackPosition(host);
+    }
+    this.setUnanalyzableHidden(hidden);
+  }
 
-    parent.appendChild(host);
-    this.overlayHost = host;
-    this.trackPosition(host);
+  /** Hide or show an unanalyzable video, saving and restoring any page-set inline filter. */
+  setUnanalyzableHidden(hidden: boolean): void {
+    this.unanalyzableHidden = hidden;
+    if (hidden) {
+      if (!this.previousFilter) {
+        this.previousFilter = { value: this.video.style.filter, priority: this.video.style.getPropertyPriority("filter") };
+      }
+      this.video.style.setProperty("filter", FILTERS.blur, "important");
+    } else {
+      this.restoreFilter();
+    }
+    if (this.hideButton) this.hideButton.textContent = hidden ? "Show" : "Hide";
   }
 
   destroy(): void {

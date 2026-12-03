@@ -57,9 +57,14 @@ async function main(): Promise<void> {
   // The popup has no `tabs` permission, so it asks the content script for
   // the hostname and status instead (SPEC.md §3, §6.2).
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
-    if (!isFlashGuardMessage(message) || message.type !== "flashguard:get-status") return;
-    const response: StatusResponse = { hostname: siteHostname(), videosByState: registry.getStatusCounts() };
-    sendResponse(response);
+    if (!isFlashGuardMessage(message)) return;
+    if (message.type === "flashguard:get-status") {
+      const response: StatusResponse = { hostname: siteHostname(), videosByState: registry.getStatusCounts() };
+      sendResponse(response);
+    } else if (message.type === "flashguard:show-all") {
+      registry.showAll(); // state changes re-report counts via onStateChange
+      sendResponse({ ok: true });
+    }
   });
 }
 

@@ -16,6 +16,8 @@ export interface Settings {
   mode: InterventionMode;
   allowedHosts: string[];
   debugHud: boolean;
+  /** Hide (dim + blur) every video FlashGuard can't check, without waiting for a click. SPEC.md §5.7 [OPEN], default off. */
+  hideUnanalyzable: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   mode: "blur", // [OPEN] SPEC.md §6.1
   allowedHosts: [],
   debugHud: false,
+  hideUnanalyzable: false, // [OPEN] SPEC.md §5.7
 };
 
 const STORAGE_KEY = "settings";
@@ -50,6 +53,7 @@ export function parseSettings(value: unknown): Settings {
     // an earlier bug could whitelist it ("Protection is off for .").
     allowedHosts: Array.isArray(v.allowedHosts) ? v.allowedHosts.filter((h) => typeof h === "string" && h.length > 0) : [],
     debugHud: typeof v.debugHud === "boolean" ? v.debugHud : DEFAULT_SETTINGS.debugHud,
+    hideUnanalyzable: typeof v.hideUnanalyzable === "boolean" ? v.hideUnanalyzable : DEFAULT_SETTINGS.hideUnanalyzable,
   };
 }
 
