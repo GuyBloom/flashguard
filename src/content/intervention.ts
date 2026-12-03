@@ -122,7 +122,8 @@ const OVERLAY_STYLE = `
 export class Intervention {
   private mode: InterventionMode;
   private previousFilter: { value: string; priority: string } | null = null;
-  private wasPlayingBeforeFreeze = false;
+  /** True while FlashGuard itself has paused the video (Freeze), so release resumes it whatever the mode is by then. */
+  private frozeVideo = false;
   private overlayHost: HTMLDivElement | null = null;
   private reposition: (() => void) | null = null;
   private engaged = false;
@@ -140,7 +141,24 @@ export class Intervention {
 
   setMode(mode: InterventionMode): void {
     this.mode = mode;
-    if (this.engaged) this.applyFilter(); // live update without a toggle. SPEC.md §7.
+    if (!this.engaged) return;
+    // Live update without a toggle (SPEC.md §7), including Freeze's pause:
+    // switching into Freeze pauses now, switching out resumes.
+    this.applyFilter();
+    if (mode === "freeze") this.freeze();
+    else this.unfreeze();
+  }
+
+  private freeze(): void {
+    if (this.frozeVideo || this.video.paused) return;
+    this.frozeVideo = true;
+    this.video.pause();
+  }
+
+  private unfreeze(): void {
+    if (!this.frozeVideo) return;
+    this.frozeVideo = false;
+    this.video.play().catch(() => undefined); // autoplay may be blocked; not FlashGuard's concern here
   }
 
   get isAllowed(): boolean {
@@ -153,10 +171,7 @@ export class Intervention {
     this.engaged = true;
     this.applyFilter();
 
-    if (this.mode === "freeze") {
-      this.wasPlayingBeforeFreeze = !this.video.paused;
-      this.video.pause();
-    }
+    if (this.mode === "freeze") this.freeze();
 
     const parent = pickOverlayParent(this.video);
     if (!parent) return; // fullscreen video itself; filter + badge carry this. SPEC.md §6.1.
@@ -191,9 +206,8 @@ export class Intervention {
     this.engaged = false;
     this.restoreFilter();
     this.teardownOverlay();
-    if (this.mode === "freeze" && this.wasPlayingBeforeFreeze) {
-      this.video.play().catch(() => undefined); // autoplay may be blocked; not FlashGuard's concern here
-    }
+    this.unfreeze(); // keyed on whether FlashGuard paused it, not the current mode
+
   }
 
   /** "Show anyway": bypass intervention for this video until the page reloads. */
