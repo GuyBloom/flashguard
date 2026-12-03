@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FlashGuard clip battery player</title>
+  </head>
+  <body style="margin: 0; background: #444">
+    <!--
+      Plays one clip from the generated battery (npm run clips -> test/clips,
+      served under /clips/ by scripts/serve.mjs). SPEC.md §9.2: every clip is
+      displayed at exactly 640x480 CSS px, because the area rule is in CSS px.
+      Usage: clip.html?src=H1_5hz.mp4
+    -->
+    <video id="v" muted playsinline style="width: 640px; height: 480px; display: block; background: #000"></video>
+    <script>
+      const src = new URLSearchParams(location.search).get("src") ?? "H1_5hz.mp4";
+      const video = document.getElementById("v");
+      video.src = `/clips/${encodeURIComponent(src)}`;
+    </script>
+  </body>
+</html>

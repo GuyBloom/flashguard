@@ -14,7 +14,7 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   webServer: {
-    command: "node scripts/serve.mjs test/e2e/fixtures 8743",
+    command: "node scripts/serve.mjs test/e2e/fixtures 8743 /clips=test/clips",
     url: "http://localhost:8743/flashing-video.html",
     reuseExistingServer: !process.env.CI,
   },

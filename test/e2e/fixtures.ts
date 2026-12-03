@@ -20,6 +20,9 @@ export const test = base.extend<{
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext("", {
       headless: false, // extensions require headed, or Chrome's new headless mode
+      // Optional: point at a locally installed Chrome/Chromium instead of
+      // Playwright's bundled one (e.g. FLASHGUARD_CHROME=/usr/bin/google-chrome).
+      ...(process.env.FLASHGUARD_CHROME ? { executablePath: process.env.FLASHGUARD_CHROME } : {}),
       args: [`--disable-extensions-except=${EXTENSION_PATH}`, `--load-extension=${EXTENSION_PATH}`],
     });
     await use(context);
